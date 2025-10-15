@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Document Q&A</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>📘 Document Q&A System</h1>
+
+    <section>
+      <h3>Upload Document (admin)</h3>
+      <form id="uploadForm" enctype="multipart/form-data">
+        <input type="file" name="file" accept=".pdf,.txt,.md" required />
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <input id="username" placeholder="admin username" value="admin" />
+          <input id="password" placeholder="admin password" value="1234" />
+        </div>
+        <button type="submit">Upload & Index</button>
+      </form>
+      <div id="uploadResult" class="result"></div>
+    </section>
+
+    <hr/>
+
+    <section>
+      <h3>Ask a Question</h3>
+      <form id="queryForm">
+        <input type="text" name="question" placeholder="Enter your question..." required />
+        <button type="submit">Get Answer</button>
+      </form>
+      <div id="answerResult" class="result"></div>
+    </section>
+
+    <hr/>
+
+    <section>
+      <h3>Indexed Documents</h3>
+      <button id="refreshDocs">Refresh List</button>
+      <ul id="docList"></ul>
+    </section>
+  </div>
+
+  <script>
+    // Upload
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fileInput = form.querySelector('input[type="file"]');
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+
+      document.getElementById("uploadResult").innerText = "Uploading...";
+
+      const res = await fetch("/documents/upload", {
+        method: "POST",
+        body: fd,
+        headers: {
+          // basic auth header
+          "Authorization": "Basic " + btoa(username + ":" + password)
+        }
+      });
+
+      const data = await res.json();
+      document.getElementById("uploadResult").innerText = data.message || JSON.stringify(data);
+      refreshDocs();
+    });
+
+    // Query
+    document.getElementById("queryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = new FormData(e.target).get("question");
+      document.getElementById("answerResult").innerText = "Thinking...";
+
+      const body = new FormData();
+      body.append("question", q);
+
+      const res = await fetch("/query", {
+        method: "POST",
+        body: body
+      });
+      const data = await res.json();
+      document.getElementById("answerResult").innerHTML = `<strong>Answer:</strong><br>${data.answer || "No answer."}<br><br><em>Sources:</em> ${data.sources?.join(", ") || "None"}`;
+    });
+
+    // List docs
+    async function refreshDocs() {
+      const res = await fetch("/documents");
+      const data = await res.json();
+      const ul = document.getElementById("docList");
+      ul.innerHTML = "";
+      (data.documents || []).forEach(d => {
+        const li = document.createElement("li");
+        li.innerText = d.title;
+        // add delete button
+        const btn = document.createElement("button");
+        btn.innerText = "Delete";
+        btn.style.marginLeft = "8px";
+        btn.onclick = async () => {
+          const username = prompt("admin username", "admin");
+          const password = prompt("admin password", "1234");
+          const delRes = await fetch("/documents/" + encodeURIComponent(d.title), {
+            method: "DELETE",
+            headers: { "Authorization": "Basic " + btoa(username + ":" + password) }
+          });
+          const resJson = await delRes.json();
+          alert(resJson.message || resJson.error);
+          refreshDocs();
+        };
+        li.appendChild(btn);
+        ul.appendChild(li);
+      });
+    }
+
+    document.getElementById("refreshDocs").addEventListener("click", refreshDocs);
+    refreshDocs();
+  </script>
+</body>
+</html>
